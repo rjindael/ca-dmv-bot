@@ -1,5 +1,8 @@
 # ca-dmv-bot
 
+> [!TIP]
+> Want to browse plates instead of waiting for posts? Check out [dmvgallery](https://github.com/rjindael/dmvgallery), a website gallery of U.S. vanity license plate applications.
+
 [![License](https://img.shields.io/github/license/rjindael/ca-dmv-bot)](https://github.com/rjindael/ca-dmv-bot/blob/trunk/LICENSE.md)
 [![Tumblr](https://img.shields.io/twitter/follow/ca-dmv-bot?logo=tumblr&style=social)](https://www.tumblr.com/ca-dmv-bot)
 [![Bluesky](https://img.shields.io/twitter/follow/ca-dmv-bot.bsky.social?logo=bluesky&style=social)](https://bsky.app/profile/ca-dmv-bot.bsky.social)
