@@ -4,6 +4,7 @@ import {
     ButtonBuilder,
     ButtonStyle,
     Client,
+    EmbedBuilder,
     Events,
     GatewayIntentBits,
     REST,
@@ -16,15 +17,19 @@ import util from "node:util"
 
 import app from "./app.js"
 import bot from "./bot.js"
+import leaderboard from "./leaderboard.js"
 
 var client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages] })
 var channel
 var moderatorRoleId
 var ownerUserId
+var leaderboardChannelId
+var leaderboardUpdateTimeout = null
 
 function initialize(credentials) {
     moderatorRoleId = credentials.moderatorRoleId
     ownerUserId = credentials.ownerUserId
+    leaderboardChannelId = credentials.leaderboardChannelId
 
     return new Promise((resolve) => {
         client.login(credentials.token)
@@ -34,6 +39,8 @@ function initialize(credentials) {
 
             console.log(`Logged into Discord as "${client.user.tag}" (${client.user.id})`)
             channel = client.channels.cache.find(channel => channel.id == credentials.channelId)
+
+            await updateLeaderboardMessage()
     
             resolve()
         })
@@ -98,6 +105,11 @@ function initialize(credentials) {
                     await interaction.editReply(queue.length == 0 ? "There are no plates in the queue." : `There are **${queue.length}** plate(s) left to be posted, and they are (from first to last): ${queue.reverse().join(", ")}.`)
 
                     break
+                case "leaderboard":
+                    await interaction.deferReply({ ephemeral: true })
+                    await interaction.editReply({ embeds: [ buildLeaderboardEmbed() ] })
+
+                    break
             }
         })
     })
@@ -110,7 +122,8 @@ async function deployCommands(token) {
         new SlashCommandBuilder().setName("post").setDescription("Manually posts the next plate in queue").toJSON(),
         new SlashCommandBuilder().setName("bio").setDescription("Updates the bot's bio").toJSON(),
         new SlashCommandBuilder().setName("review").setDescription("Review some plates").toJSON(),
-        new SlashCommandBuilder().setName("queue").setDescription("Returns the plates in the queue").toJSON()
+        new SlashCommandBuilder().setName("queue").setDescription("Returns the plates in the queue").toJSON(),
+        new SlashCommandBuilder().setName("leaderboard").setDescription("Shows which moderators have approved the most plates").toJSON()
     ]
 
     await rest.put(
@@ -222,6 +235,9 @@ async function startReviewProcessForUser(interaction) {
                 switch (response.customId) {
                     case "approve":
                         console.log(`"${tag}" approved plate "${plate.text}".`)
+                        plate.approvedBy = interaction.user.id
+                        leaderboard.record(interaction.user.id, true)
+                        scheduleLeaderboardUpdate()
                         app.addPlatesToQueue([plate])
                         approvedPlates.push(plate)
                         updateStatus(app.getQueue().length)
@@ -230,6 +246,8 @@ async function startReviewProcessForUser(interaction) {
                         break
                     case "disapprove":
                         console.log(`"${tag}" disapproved plate "${plate.text}".`)
+                        leaderboard.record(interaction.user.id, false)
+                        scheduleLeaderboardUpdate()
                         bot.removePlate(plate)
                         await interaction.editReply(`**Disapproved \`${plate.text}\`.** Fetching next plate...`)
 
@@ -287,6 +305,59 @@ async function notifyQueueAmount(queueAmount) {
     if (queueAmount == 0) {
         await process()
     }
+}
+
+function buildLeaderboardEmbed() {
+    let rankings = leaderboard.getRankings()
+    let totalApproved = rankings.reduce((total, entry) => total + entry.approved, 0)
+    let lines = rankings.slice(0, 25).map((entry, i) => `**${i + 1}.** <@${entry.userId}> - **${entry.approved}** approved, ${entry.disapproved} disapproved`)
+
+    return new EmbedBuilder()
+        .setTitle("Moderation leaderboard")
+        .setColor(0x1F2A64)
+        .setDescription(lines.length ? lines.join("\n") : "Nobody has reviewed any plates yet.")
+        .setFooter({ text: `${totalApproved} plate(s) approved in total` })
+        .setTimestamp()
+}
+
+async function updateLeaderboardMessage() {
+    if (!leaderboardChannelId) {
+        return
+    }
+
+    try {
+        let leaderboardChannel = await client.channels.fetch(leaderboardChannelId)
+        let embeds = [ buildLeaderboardEmbed() ]
+        let existing = leaderboard.getMessage()
+
+        if (existing && existing.channelId == leaderboardChannelId) {
+            try {
+                let message = await leaderboardChannel.messages.fetch(existing.messageId)
+                await message.edit({ embeds })
+
+                return
+            } catch {
+                // The message was deleted, so post a new one
+            }
+        }
+
+        let message = await leaderboardChannel.send({ embeds })
+        leaderboard.setMessage(leaderboardChannelId, message.id)
+    } catch (e) {
+        console.error(`Failed to update the leaderboard message. Error: ${e.toString()}`)
+    }
+}
+
+// Batches leaderboard edits so a fast reviewer doesn't hit Discord's rate limits
+function scheduleLeaderboardUpdate() {
+    if (leaderboardUpdateTimeout !== null) {
+        return
+    }
+
+    leaderboardUpdateTimeout = setTimeout(async () => {
+        leaderboardUpdateTimeout = null
+        await updateLeaderboardMessage()
+    }, 30 * 1000)
 }
 
 function updateStatus(queueAmount) {

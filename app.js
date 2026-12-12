@@ -26,7 +26,8 @@ async function initialize() {
         token: process.env.DISCORD_TOKEN,
         channelId: process.env.DISCORD_CHANNEL_ID,
         moderatorRoleId: process.env.DISCORD_MODERATOR_ROLE_ID,
-        ownerUserId: process.env.DISCORD_OWNER_USER_ID
+        ownerUserId: process.env.DISCORD_OWNER_USER_ID,
+        leaderboardChannelId: process.env.DISCORD_LEADERBOARD_CHANNEL_ID
     })
 
     await bot.initialize({
