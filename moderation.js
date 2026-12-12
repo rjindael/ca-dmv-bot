@@ -26,6 +26,8 @@ var ownerUserId
 var leaderboardChannelId
 var leaderboardUpdateTimeout = null
 
+const queuePageSize = 15
+
 function initialize(credentials) {
     moderatorRoleId = credentials.moderatorRoleId
     ownerUserId = credentials.ownerUserId
@@ -98,11 +100,7 @@ function initialize(credentials) {
 
                     break
                 case "queue":
-                    await interaction.deferReply({ ephemeral: true })
-
-                    queue = queue.map(plate => `\`${plate.text}\``)
-
-                    await interaction.editReply(queue.length == 0 ? "There are no plates in the queue." : `There are **${queue.length}** plate(s) left to be posted, and they are (from first to last): ${queue.reverse().join(", ")}.`)
+                    await showQueue(interaction)
 
                     break
                 case "leaderboard":
@@ -283,6 +281,73 @@ async function startReviewProcessForUser(interaction) {
     }
 
     return approvedPlates
+}
+
+function buildQueuePage(queue, page) {
+    // Plates are popped off the end of the queue, so the last one is posted next
+    let upcoming = [ ...queue ].reverse()
+    let pageCount = Math.max(1, Math.ceil(upcoming.length / queuePageSize))
+    page = Math.min(Math.max(page, 0), pageCount - 1)
+
+    let nextPost = new Date()
+    nextPost.setHours(nextPost.getHours() + 1, 0, 0, 0)
+    let nextPostTime = Math.floor(nextPost.getTime() / 1000)
+
+    let lines = upcoming.slice(page * queuePageSize, (page + 1) * queuePageSize).map((plate, i) => {
+        let position = (page * queuePageSize) + i
+        let line = `**${position + 1}.** \`${plate.text}\` - posts <t:${nextPostTime + (position * 60 * 60)}:R>`
+
+        if (plate.approvedBy) {
+            line += `, approved by <@${plate.approvedBy}>`
+        }
+
+        return line
+    })
+
+    let embed = new EmbedBuilder()
+        .setTitle("Plate queue")
+        .setColor(0x1F2A64)
+        .setDescription(lines.length ? lines.join("\n") : "There are no plates in the queue. Use `/review` to review some plates.")
+        .setFooter({ text: `Page ${page + 1} of ${pageCount} • ${upcoming.length} plate(s) left to be posted` })
+
+    let buttons = new ActionRowBuilder()
+        .addComponents(
+            new ButtonBuilder()
+                .setLabel("Previous")
+                .setStyle(ButtonStyle.Secondary)
+                .setCustomId("queuePrevious")
+                .setDisabled(page == 0)
+        )
+        .addComponents(
+            new ButtonBuilder()
+                .setLabel("Next")
+                .setStyle(ButtonStyle.Secondary)
+                .setCustomId("queueNext")
+                .setDisabled(page >= pageCount - 1)
+        )
+
+    return { page, embeds: [ embed ], components: pageCount > 1 ? [ buttons ] : [] }
+}
+
+async function showQueue(interaction) {
+    await interaction.deferReply({ ephemeral: true })
+
+    let { page, ...reply } = buildQueuePage(app.getQueue(), 0)
+    let message = await interaction.editReply(reply)
+
+    let filter = (response) => response.user.id == interaction.user.id && ["queuePrevious", "queueNext"].includes(response.customId)
+    let collector = message.createMessageComponentCollector({ filter, time: 60 * 10 * 1000 })
+
+    collector.on("collect", async (response) => {
+        let { page: newPage, ...update } = buildQueuePage(app.getQueue(), page + (response.customId == "queueNext" ? 1 : -1))
+        page = newPage
+
+        await response.update(update)
+    })
+
+    collector.on("end", async () => {
+        await interaction.editReply({ components: [] }).catch(() => {})
+    })
 }
 
 async function notify(plate) {
