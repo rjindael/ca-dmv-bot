@@ -7,12 +7,13 @@ import {
     EmbedBuilder,
     Events,
     GatewayIntentBits,
+    MessageFlags,
     REST,
     Routes,
     SlashCommandBuilder
 } from "discord.js"
 
-import fs from "fs-extra"
+import fs from "node:fs"
 import util from "node:util"
 
 import app from "./app.js"
@@ -56,29 +57,29 @@ function initialize(credentials) {
 
             switch (interaction.commandName) {
                 case "ping":
-                    await interaction.deferReply({ ephemeral: true })
+                    await interaction.deferReply({ flags: MessageFlags.Ephemeral })
                     await interaction.editReply("Pong!")
                     break
                 case "bio":
                     if (interaction.user.id != ownerUserId) {
-                        await interaction.deferReply({ ephemeral: true })
+                        await interaction.deferReply({ flags: MessageFlags.Ephemeral })
                         await interaction.editReply("You are not authorized to use this command.")
                         return
                     }
 
-                    await interaction.deferReply({ ephemeral: true })
+                    await interaction.deferReply({ flags: MessageFlags.Ephemeral })
                     await bot.updateBio()
                     await interaction.editReply("Refreshed bio!")
 
                     break
                 case "post":
                     if (interaction.user.id != ownerUserId) {
-                        await interaction.deferReply({ ephemeral: true })
+                        await interaction.deferReply({ flags: MessageFlags.Ephemeral })
                         await interaction.editReply("You are not authorized to use this command.")
                         return
                     }
 
-                    await interaction.deferReply({ ephemeral: true })
+                    await interaction.deferReply({ flags: MessageFlags.Ephemeral })
                     await interaction.editReply("Posting plate...")
 
                     if (queue.length == 0) {
@@ -104,7 +105,7 @@ function initialize(credentials) {
 
                     break
                 case "leaderboard":
-                    await interaction.deferReply({ ephemeral: true })
+                    await interaction.deferReply({ flags: MessageFlags.Ephemeral })
                     await interaction.editReply({ embeds: [ buildLeaderboardEmbed() ] })
 
                     break
@@ -178,7 +179,7 @@ async function startReviewProcessForUser(interaction) {
 
     console.log(`"${tag}" started reviewing plates.`)
 
-    await interaction.deferReply({ ephemeral: true })
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral })
 
     while (isReviewing) {
         await new Promise(async (resolve) => {
@@ -213,8 +214,7 @@ async function startReviewProcessForUser(interaction) {
             let message = await interaction.editReply({
                 files: [ new AttachmentBuilder(plate.fileName) ],
                 components: [ buttons ],
-                content: `Click the appropriate button to approve or disapprove this plate (\`${plate.text}\`). Please refer to the pins for moderation guidelines. This message will time out in **5 minutes**.\n\`\`\`${examplePostText}\`\`\``,
-                ephemeral: true
+                content: `Click the appropriate button to approve or disapprove this plate (\`${plate.text}\`). Please refer to the pins for moderation guidelines. This message will time out in **5 minutes**.\n\`\`\`${examplePostText}\`\`\``
             })
     
             let filter = async (response) => {
@@ -258,7 +258,7 @@ async function startReviewProcessForUser(interaction) {
                         break
                 }
 
-                response.deferUpdate({ ephemeral: true })
+                response.deferUpdate()
                 collector.stop()
                 resolve()
             })
@@ -330,7 +330,7 @@ function buildQueuePage(queue, page) {
 }
 
 async function showQueue(interaction) {
-    await interaction.deferReply({ ephemeral: true })
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral })
 
     let { page, ...reply } = buildQueuePage(app.getQueue(), 0)
     let message = await interaction.editReply(reply)

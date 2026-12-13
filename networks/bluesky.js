@@ -1,17 +1,16 @@
-import fs from "fs-extra"
-import bsky from "@atproto/api"
+import fs from "node:fs"
+import { AtpAgent } from "@atproto/api"
 import util from "node:util"
 
 import bot from "../bot.js"
 
-const { BskyAgent } = bsky
 const name = "Bluesky"
 
 var agent
 var handle
 
 async function authenticate(credentials) {
-    agent = new BskyAgent({ service: credentials.service })
+    agent = new AtpAgent({ service: credentials.service })
 
     let response = await agent.login({ identifier: credentials.identifier, password: credentials.password })
     if (!response.success) {

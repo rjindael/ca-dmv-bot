@@ -17,17 +17,17 @@
     "url": "https://github.com/rjindael/ca-dmv-bot/issues"
   },
   "homepage": "https://github.com/rjindael/ca-dmv-bot#readme",
+  "engines": {
+    "node": ">=22"
+  },
   "dependencies": {
-    "@atproto/api": "^0.13.6",
-    "csv-parser": "^3.0.0",
-    "discord.js": "^14.16.1",
-    "dotenv": "^16.4.5",
-    "fs-extra": "^11.2.0",
-    "gm": "^1.25.0",
-    "masto": "^6.8.0",
-    "node-schedule": "^2.1.1",
-    "string-to-stream": "^3.0.1",
-    "tumblr.js": "^5.0.0",
-    "twitter-api-v2": "^1.17.2"
+    "@atproto/api": "^0.34.1",
+    "@napi-rs/canvas": "^1.2.1",
+    "csv-parser": "^3.2.1",
+    "discord.js": "^14.28.1",
+    "masto": "^8.0.1",
+    "node-schedule": "^2.1.2",
+    "tumblr.js": "^5.0.1",
+    "twitter-api-v2": "^1.31.0"
   }
 }

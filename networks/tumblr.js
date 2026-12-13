@@ -1,4 +1,4 @@
-import fs from "fs-extra"
+import fs from "node:fs"
 import tumblr from "tumblr.js"
 import util from "node:util"
 

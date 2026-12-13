@@ -1,7 +1,5 @@
 FROM node:lts-alpine
 
-RUN apk add --no-cache graphicsmagick
-
 WORKDIR /app
 COPY . .
 

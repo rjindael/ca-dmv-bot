@@ -1,6 +1,5 @@
-import fs from "fs-extra"
+import fs from "node:fs"
 import schedule from "node-schedule"
-import dotenv from "dotenv"
 
 import bot from "./bot.js"
 import moderation from "./moderation.js"
@@ -20,7 +19,9 @@ async function run() {
 }
 
 async function initialize() {
-    dotenv.config()
+    if (fs.existsSync("./.env")) {
+        process.loadEnvFile("./.env")
+    }
 
     await moderation.initialize({
         token: process.env.DISCORD_TOKEN,

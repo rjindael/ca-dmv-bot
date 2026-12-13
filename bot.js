@@ -1,9 +1,8 @@
+import { createCanvas, GlobalFonts, loadImage } from "@napi-rs/canvas"
 import crypto from "node:crypto"
 import csv from "csv-parser"
-import fs from "fs-extra"
-import gm from "gm"
+import fs from "node:fs"
 import path from "node:path"
-import strToStream from "string-to-stream"
 import util from "node:util"
 
 import moderation from "./moderation.js"
@@ -19,6 +18,9 @@ const services = {
     "tumblr": tumblr,
     "bluesky": bluesky
 }
+
+GlobalFonts.registerFromPath(path.join(__dirname, "resources", "fonts", "licenseplate.ttf"), "License Plate")
+GlobalFonts.registerFromPath(path.join(__dirname, "resources", "fonts", "cascadiacode.ttf"), "Cascadia Code")
 
 const repositoryURL = "https://github.com/rjindael/ca-dmv-bot"
 const symbols = { "#": "hand", "$": "heart", "+": "plus", "&": "star", "/": "" }
@@ -45,7 +47,7 @@ async function initialize(credentials) {
     for (let file of fs.readdirSync("./resources/workbooks")) {
         if (file.split(".").pop() == "csv") {
             await new Promise((resolve) => {
-                strToStream(fs.readFileSync(`./resources/workbooks/${file}`)).pipe(csv()).on("data", record => sourceRecords.push(record)).on("end", resolve)
+                fs.createReadStream(`./resources/workbooks/${file}`).pipe(csv()).on("data", record => sourceRecords.push(record)).on("end", resolve)
             })
         }
     }
@@ -53,8 +55,7 @@ async function initialize(credentials) {
     totalSourceRecords = sourceRecords.length
 
     if (!fs.existsSync("./data") || !fs.existsSync("./data/records.json")) {
-        fs.ensureDirSync("./data")
-        fs.ensureDirSync("./data/tmp")
+        fs.mkdirSync("./data/tmp", { recursive: true })
         fs.writeFileSync("./data/queue.json", "[]")
         fs.writeFileSync("./data/posted.json", "[]")
 
@@ -170,43 +171,36 @@ function removePlate(plate) {
     fs.writeFileSync("./data/posted.json", JSON.stringify(posted))
 }
 
-function drawPlateImage(text, fileName) {
-    return new Promise((resolve) => {
-        let plate = gm(1280, 720, "#FFFFFFFF")
+async function drawPlateImage(text, fileName) {
+    let template = await loadImage(path.join(__dirname, "resources", "template.png"))
+    let canvas = createCanvas(template.width, template.height)
+    let context = canvas.getContext("2d")
 
-        // Draw license plate text
-        plate.fill("#1F2A64")
-        plate.font(path.join(__dirname, "resources", "fonts", "licenseplate.ttf"), 240)
-        plate.drawText(0, 80, text, "center").raise(10, 190)
-    
-        // Draw watermark
-        plate.fill("#00000032")
-        plate.font(path.join(__dirname, "resources", "fonts", "cascadiacode.ttf"), 20)
-        plate.drawText(25, 25, repositoryURL, "southeast")
-    
-        /**
-         * Overlay this image with the license plate template
-         * The way I do this is stupid, but unless gm.composite can accept a stream then this will have to do.
-         */
+    context.drawImage(template, 0, 0)
 
-        let overlayFileName = path.join(__dirname, "data", "tmp", `${path.basename(fileName).replace(/\.[^/.]+$/, "")}_overlay.png`)
+    // Draw license plate text, with a darker strip along the bottom edge of the characters to look embossed
+    context.font = "240px \"License Plate\""
+    context.textAlign = "center"
+    context.textBaseline = "alphabetic"
+    context.fillStyle = "#1F2A64"
+    context.fillText(text, 641, 537, 1060)
 
-        plate.write(overlayFileName, (error) => {
-            if (error) { 
-                throw error
-            }
+    context.save()
+    context.beginPath()
+    context.rect(0, 531, canvas.width, 6)
+    context.clip()
+    context.fillStyle = "#0E1440"
+    context.fillText(text, 641, 537, 1060)
+    context.restore()
 
-            plate = gm("./resources/template.png").composite(overlayFileName)
-            plate.write(fileName, (error) => {
-                if (error) {
-                    throw error
-                }
+    // Draw watermark
+    context.font = "20.5px \"Cascadia Code\""
+    context.textAlign = "right"
+    context.textBaseline = "bottom"
+    context.fillStyle = "#262626"
+    context.fillText(repositoryURL, canvas.width - 25, canvas.height - 21)
 
-                fs.rmSync(overlayFileName)
-                resolve()
-            })
-        })
-    })
+    fs.writeFileSync(fileName, await canvas.encode("png"))
 }
 
 async function updateBio() {

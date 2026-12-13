@@ -1,4 +1,4 @@
-import fs from "fs-extra"
+import fs from "node:fs"
 import { createRestAPIClient } from "masto"
 import util from "node:util"
 
@@ -17,7 +17,7 @@ async function authenticate(credentials) {
 
 async function post(plate) {
     let text = util.format(bot.formats.post, plate.customerComment, plate.dmvComment, plate.verdict ? "ACCEPTED" : "DENIED")
-    let attachment = await client.v2.mediaAttachments.create({
+    let attachment = await client.v2.media.create({
         file: new Blob([ fs.readFileSync(plate.fileName) ]),
         description: bot.formatAltText(plate.text)
     })

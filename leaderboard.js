@@ -1,4 +1,4 @@
-import fs from "fs-extra"
+import fs from "node:fs"
 
 const fileName = "./data/leaderboard.json"
 

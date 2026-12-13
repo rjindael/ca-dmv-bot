@@ -27,7 +27,7 @@ The data ca-dmv-bot uses is sourced from [@21five/ca-license-plates](https://git
 
 - Uses Discord to manually approve plates (to ensure no obscene content gets posted, such as slurs)
 - Keeps a leaderboard of which moderators have approved the most plates (`/leaderboard`, or set `DISCORD_LEADERBOARD_CHANNEL_ID` to keep it posted in a channel)
-- Uses GraphicsMagick (fork of ImageMagick) to generate images
+- Uses [@napi-rs/canvas](https://github.com/Brooooooklyn/canvas) to generate images
 - Does not include review reason codes for brevity purposes
 - Made on a slow weekend; only ephemeral logging exists and there is little-to-no error checking
 
