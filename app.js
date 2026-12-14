@@ -5,14 +5,34 @@ import bot from "./bot.js"
 import moderation from "./moderation.js"
 
 var queue = []
+var isRunning = false
 
 async function run() {
-    while (queue.length == 0) {
-        addPlatesToQueue(await moderation.process())
+    // Waiting on moderators can take longer than an hour, so don't let scheduled runs pile up
+    if (isRunning) {
+        return
     }
 
-    await bot.post(queue.pop())
-    fs.writeFileSync("./data/queue.json", JSON.stringify(queue))
+    isRunning = true
+
+    try {
+        while (queue.length == 0) {
+            await moderation.requestReview()
+        }
+
+        await postNextPlate()
+    } catch (e) {
+        console.error(`Failed to post plate. Error: ${e.toString()}`)
+    } finally {
+        isRunning = false
+    }
+}
+
+async function postNextPlate() {
+    let plate = queue.pop()
+    saveQueue()
+
+    await bot.post(plate)
 
     moderation.updateStatus(queue.length)
     await moderation.notifyQueueAmount(queue.length)
@@ -58,6 +78,8 @@ async function initialize() {
         }
     })
 
+    queue = JSON.parse(fs.readFileSync("./data/queue.json"))
+
     // Hourly
     schedule.scheduleJob("0 * * * *", async () => {
         await run()
@@ -68,8 +90,6 @@ async function initialize() {
         await bot.updateBio()
     })
 
-    queue = JSON.parse(fs.readFileSync("./data/queue.json"))
-    
     moderation.updateStatus(queue.length)
     await bot.updateBio()
 }
@@ -79,10 +99,14 @@ function getQueue() {
 }
 
 function addPlatesToQueue(plates) {
-    queue = plates.reverse().concat(queue)
+    queue = [ ...plates ].reverse().concat(queue)
+    saveQueue()
+}
+
+function saveQueue() {
     fs.writeFileSync("./data/queue.json", JSON.stringify(queue))
 }
 
 initialize()
 
-export default { getQueue, addPlatesToQueue }
+export default { getQueue, addPlatesToQueue, postNextPlate }

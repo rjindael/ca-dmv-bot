@@ -47,17 +47,23 @@ async function initialize(credentials) {
     for (let file of fs.readdirSync("./resources/workbooks")) {
         if (file.split(".").pop() == "csv") {
             await new Promise((resolve) => {
-                fs.createReadStream(`./resources/workbooks/${file}`).pipe(csv()).on("data", record => sourceRecords.push(record)).on("end", resolve)
+                let mapHeaders = ({ header }) => header.replace(/^\uFEFF/, "").trim()
+                fs.createReadStream(`./resources/workbooks/${file}`).pipe(csv({ mapHeaders })).on("data", record => sourceRecords.push(record)).on("end", resolve)
             })
         }
     }
 
     totalSourceRecords = sourceRecords.length
 
-    if (!fs.existsSync("./data") || !fs.existsSync("./data/records.json")) {
-        fs.mkdirSync("./data/tmp", { recursive: true })
-        fs.writeFileSync("./data/queue.json", "[]")
-        fs.writeFileSync("./data/posted.json", "[]")
+    fs.mkdirSync("./data/tmp", { recursive: true })
+
+    for (let file of ["queue.json", "posted.json", "disapproved.json"]) {
+        if (!fs.existsSync(`./data/${file}`)) {
+            fs.writeFileSync(`./data/${file}`, "[]")
+        }
+    }
+
+    if (!fs.existsSync("./data/records.json")) {
 
         /**
          * plate, review_reason_code, customer_meaning, reviewer_comments, status
@@ -67,12 +73,7 @@ async function initialize(credentials) {
         let parsedSourceRecords = []
 
         for (let i = 0; i < sourceRecords.length; i++) {
-            // hack
-            if (sourceRecords[i].plate === undefined) {
-                sourceRecords[i].plate = Object.values(sourceRecords[i])[0]
-            }
-
-            if (!sourceRecords[i].plate.length || (sourceRecords[i].status != "N" && sourceRecords[i].status != "Y")) {
+            if (!sourceRecords[i].plate?.length || (sourceRecords[i].status != "N" && sourceRecords[i].status != "Y")) {
                 continue
             }
 
@@ -123,52 +124,82 @@ function correctClericalErrors(comment) {
 async function post(plate) {
     process.stdout.write(`Posting plate "${plate.text}"... `)
 
+    // The image may be gone if the bot was moved or data/tmp was cleared, so draw it again
+    if (!fs.existsSync(plate.fileName)) {
+        await drawPlateImage(plate.text, plate.fileName)
+    }
+
     let notification = await moderation.notify(plate)
-    let urls = {}
+    let results = {}
 
     for (let [_, service] of Object.entries(services)) {
         try {
-            urls[service.name] = await service.post(plate)
+            results[service.name] = { url: await service.post(plate) }
         } catch (e) {
-            urls[service.name] = ` Service had an error. Error: \`${e.toString()}\` `
+            console.error(`Service "${service.name}" had an error while posting. Error: ${e.toString()}`)
+            results[service.name] = { error: e.toString() }
         }
 
-        await moderation.updateNotification(notification, plate, urls, Object.keys(urls).length == Object.keys(services).length)
+        await moderation.updateNotification(notification, plate, results, Object.keys(results).length == Object.keys(services).length)
     }
 
-    removePlate(plate)
+    appendToFile("./data/posted.json", plate)
+    fs.rmSync(plate.fileName, { force: true })
 
     process.stdout.write("posted!\n")
 }
 
+/**
+ * Takes a random plate out of the records so that nobody else reviewing at the same time can get it.
+ * It has to be put back with returnPlate if it ends up not being approved or disapproved.
+ */
 async function getPlate() {
-    let fileName = `./data/tmp/${crypto.randomBytes(16).toString("hex")}.png`
-    let index = Math.floor(Math.random() * records.length)
-    let plate = records[index]
+    if (records.length == 0) {
+        return null
+    }
 
-    await drawPlateImage(plate.text, fileName)
+    let [ record ] = records.splice(Math.floor(Math.random() * records.length), 1)
+    saveRecords()
 
-    return {
-        "index": index,
-        "fileName": path.resolve(fileName),
+    let fileName = path.resolve(`./data/tmp/${crypto.randomBytes(16).toString("hex")}.png`)
+
+    try {
+        await drawPlateImage(record.text, fileName)
+    } catch (e) {
+        records.push(record)
+        saveRecords()
+
+        throw e
+    }
+
+    return { fileName, ...record }
+}
+
+function returnPlate(plate) {
+    records.push({
         "text": plate.text,
         "customerComment": plate.customerComment,
         "dmvComment": plate.dmvComment,
         "verdict": plate.verdict
-    }
+    })
+
+    saveRecords()
+    fs.rmSync(plate.fileName, { force: true })
 }
 
-function removePlateFromRecords(plate) {
-    records.splice(plate.index, 1)
+function discardPlate(plate) {
+    appendToFile("./data/disapproved.json", plate)
+    fs.rmSync(plate.fileName, { force: true })
+}
+
+function saveRecords() {
     fs.writeFileSync("./data/records.json", JSON.stringify(records))
 }
 
-function removePlate(plate) {
-    // fs.unlinkSync(plate.fileName)
-
-    let posted = JSON.parse(fs.readFileSync("./data/posted.json"))
-    posted.push(plate)
-    fs.writeFileSync("./data/posted.json", JSON.stringify(posted))
+function appendToFile(fileName, plate) {
+    let plates = JSON.parse(fs.readFileSync(fileName))
+    plates.push(plate)
+    fs.writeFileSync(fileName, JSON.stringify(plates))
 }
 
 async function drawPlateImage(text, fileName) {
@@ -210,7 +241,7 @@ async function updateBio() {
         try {
             await service.updateBio(util.format(formats.bio, percentage))
         } catch (e) {
-            console.log(`Service "${service.name}" had an error while updating the account bio. Error: ${e.toString}`)
+            console.log(`Service "${service.name}" had an error while updating the account bio. Error: ${e.toString()}`)
         }
     }
 }
@@ -236,4 +267,4 @@ function formatAltText(text) {
     return util.format(formats.altText, formattedText)
 }
 
-export default { repositoryURL, formats, initialize, post, getPlate, removePlate, removePlateFromRecords, updateBio, formatAltText }
+export default { repositoryURL, formats, initialize, post, getPlate, returnPlate, discardPlate, updateBio, formatAltText }
