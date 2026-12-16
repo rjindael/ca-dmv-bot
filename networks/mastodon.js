@@ -18,7 +18,7 @@ async function authenticate(credentials) {
 async function post(plate) {
     let text = util.format(bot.formats.post, plate.customerComment, plate.dmvComment, plate.verdict ? "ACCEPTED" : "DENIED")
     let attachment = await client.v2.media.create({
-        file: new Blob([ fs.readFileSync(plate.fileName) ]),
+        file: new Blob([ fs.readFileSync(plate.fileName) ], { type: "image/png" }),
         description: bot.formatAltText(plate.text)
     })
 

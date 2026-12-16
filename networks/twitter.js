@@ -12,18 +12,18 @@ var handle
 async function authenticate(credentials) {
     client = new TwitterApi(credentials)
 
-    let user = await client.currentUser()
-    handle = user.screen_name
+    let { data: user } = await client.v2.me()
+    handle = user.username
 
-    console.log(`Logged into Twitter as "${user.name}" (@${handle} : ${user.id_str})`)
+    console.log(`Logged into Twitter as "${user.name}" (@${handle} : ${user.id})`)
 }
 
 async function post(plate) {
     let altText = bot.formatAltText(plate.text)
-    let mediaId = await client.v1.uploadMedia(plate.fileName)
+    let mediaId = await client.v2.uploadMedia(plate.fileName, { media_type: "image/png" })
 
     // Pinnacle of API design
-    await client.v1.createMediaMetadata(mediaId, {
+    await client.v2.createMediaMetadata(mediaId, {
         alt_text: {
             text: altText
         }
@@ -49,23 +49,22 @@ async function post(plate) {
         let removeCharacters = (text.length - maxLength) + 3 // "..."
 
         if (plate.customerComment.length - removeCharacters < 0) {
-            console.error(`DMV reviewer comments exceeded the maximum Tweet length! Plate: "${plate.text}"`)
-            return
+            throw new Error(`DMV reviewer comments exceeded the maximum Tweet length! Plate: "${plate.text}"`)
         }
 
         let trimmedCustomerComment = plate.customerComment.slice(0, -removeCharacters)
 
-        text = util.format(bot.formats.template, trimmedCustomerComment + "...", plate.dmvComment, plate.status ? "ACCEPTED" : "DENIED")
+        text = util.format(bot.formats.post, trimmedCustomerComment + "...", plate.dmvComment, plate.verdict ? "ACCEPTED" : "DENIED")
         
         let tweet = await client.v2.tweet({ text: text, media: { media_ids: [ mediaId ] } })
-        snowflakeStr = tweet.id
+        snowflakeStr = tweet.data.id
 
         let replyText = `(This Tweet was trimmed from its original.)\n\nCustomer: ${plate.customerComment}`
         
         await client.v2.reply(replyText, tweet.data.id)
     }
 
-    return `https://twitter.com/${handle}/status/${snowflakeStr}`
+    return `https://x.com/${handle}/status/${snowflakeStr}`
 }
 
 async function updateBio(text) {
