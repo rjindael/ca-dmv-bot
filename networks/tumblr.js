@@ -1,6 +1,5 @@
 import fs from "node:fs"
-import tumblr from "tumblr.js"
-import util from "node:util"
+import { createClient } from "tumblr.js"
 
 import bot from "../bot.js"
 
@@ -8,50 +7,74 @@ const name = "Tumblr"
 const globalTags = [ "bot", "ca-dmv-bot", "california", "dmv", "funny", "government", "lol", "public records" ]
 
 var client
-var handle
 var blogName
 
 // This is designed to work with only *one* blog!
 
-function authenticate(credentials) {
-    client = tumblr.createClient({
+async function authenticate(credentials) {
+    client = createClient({
         consumer_key: credentials.consumerKey,
         consumer_secret: credentials.consumerSecret,
         token: credentials.accessToken,
         token_secret: credentials.accessTokenSecret
     })
 
-    return new Promise((resolve) => {
-        client.userInfo((_, data) => {
-            blogName = data.user.blogs[0].name
-            handle = data.user.name
+    try {
+        await loadBlog()
+    } catch (e) {
+        // Retried on the next post
+        console.error(`Failed to log into Tumblr. Error: ${e.toString()}`)
+    }
+}
 
-            console.log(`Logged into Tumblr as "${handle}" (blog name: "${blogName}", blog title: "${data.user.blogs[0].title}")`)
-            resolve()
-        })
-    })
+async function loadBlog() {
+    let { user } = await client.userInfo()
+    let blog = user.blogs.find(blog => blog.primary) ?? user.blogs[0]
+
+    blogName = blog.name
+
+    console.log(`Logged into Tumblr as "${user.name}" (blog name: "${blogName}", blog title: "${blog.title}")`)
+}
+
+/**
+ * NPF text block with the speaker (e.g. "Customer:") in bold. Formatting ranges are counted in code points.
+ */
+function speakerBlock(speaker, text) {
+    return {
+        type: "text",
+        text: `${speaker}: ${text}`,
+        formatting: [{ type: "bold", start: 0, end: Array.from(`${speaker}:`).length }]
+    }
 }
 
 async function post(plate) {
-    let text = util.format(bot.formats.post, plate.customerComment, plate.dmvComment, plate.verdict ? "ACCEPTED" : "DENIED").replaceAll("\n", "<br>")
-    let altText = bot.formatAltText(plate.text).replaceAll("\"", "").replaceAll(".", "")
-    let tagString = [ altText, plate.verdict ? "ACCEPTED" : "DENIED", ... globalTags].join(",")
+    if (blogName === undefined) {
+        await loadBlog()
+    }
 
-    return new Promise((resolve) => {
-        client.createLegacyPost(blogName, {
-            type: "photo",
-            caption: text,
-            data64: fs.readFileSync(plate.fileName, { encoding: "base64" }),
-            tags: tagString,
-            link: bot.repositoryURL
-        }, (_, data) => {
-            resolve(`https://www.tumblr.com/${handle}/${data.id_string}`)
-        })
+    let altText = bot.formatAltText(plate.text)
+    let verdict = plate.verdict ? "ACCEPTED" : "DENIED"
+
+    let response = await client.createPost(blogName, {
+        content: [
+            {
+                type: "image",
+                media: fs.createReadStream(plate.fileName),
+                alt_text: altText
+            },
+            speakerBlock("Customer", plate.customerComment),
+            speakerBlock("DMV", plate.dmvComment),
+            speakerBlock("Verdict", verdict)
+        ],
+        tags: [ altText.replaceAll("\"", "").replaceAll(".", "").replaceAll(",", ""), verdict, ...globalTags ],
+        source_url: bot.repositoryURL
     })
+
+    return `https://www.tumblr.com/${blogName}/${response.id}`
 }
 
 function updateBio() {
-    // Tumblr doesn't support updating a profiles description through the API. :-(
+    // Tumblr doesn't support updating a blog's description through the API. :-(
 }
 
 export default { name, authenticate, post, updateBio }
