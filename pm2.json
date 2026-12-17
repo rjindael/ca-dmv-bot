@@ -3,7 +3,7 @@
         "name": "ca-dmv-bot",
         "script": "./app.js",
         "watch": false,
-        "exec_interpreter": "babel-node",
+        "exec_interpreter": "node",
         "exec_mode": "fork"
     }]
 }
