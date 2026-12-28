@@ -21,7 +21,7 @@
     "node": ">=22"
   },
   "dependencies": {
-    "@atproto/api": "^0.34.1",
+    "@atproto/api": "^0.34.3",
     "@napi-rs/canvas": "^1.2.1",
     "csv-parser": "^3.2.1",
     "discord.js": "^14.28.1",
