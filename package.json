@@ -24,7 +24,7 @@
     "@atproto/api": "^0.34.1",
     "@napi-rs/canvas": "^1.2.1",
     "csv-parser": "^3.2.1",
-    "discord.js": "^14.28.1",
+    "discord.js": "^14.29.0",
     "masto": "^8.0.1",
     "node-schedule": "^2.1.2",
     "tumblr.js": "^5.0.1",
